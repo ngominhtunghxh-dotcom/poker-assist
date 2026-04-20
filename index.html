@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poker Assistant — Preflop Analyzer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="app">
+
+  <!-- HEADER -->
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">♠</span>
+        <div>
+          <div class="logo-title">Poker Assistant</div>
+          <div class="logo-sub">Preflop Vision Analyzer</div>
+        </div>
+      </div>
+      <button class="settings-btn" onclick="toggleSettings()">⚙ Cài đặt</button>
+    </div>
+  </header>
+
+  <!-- SETTINGS PANEL -->
+  <div class="settings-panel" id="settingsPanel">
+    <div class="settings-inner">
+      <div class="settings-title">API Key</div>
+      <div class="settings-row">
+        <input type="password" id="apiKeyInput" placeholder="sk-ant-api03-..." class="api-input">
+        <button class="btn-save" onclick="saveApiKey()">Lưu</button>
+      </div>
+      <div class="settings-hint">
+        Lấy API key tại <a href="https://console.anthropic.com" target="_blank">console.anthropic.com</a>
+        — Key chỉ lưu trên trình duyệt của bạn.
+      </div>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <nav class="tabs">
+    <button class="tab active" data-tab="vision" onclick="switchTab('vision', this)">📷 Chụp & Phân tích</button>
+    <button class="tab" data-tab="manual" onclick="switchTab('manual', this)">✏ Nhập thủ công</button>
+    <button class="tab" data-tab="table" onclick="switchTab('table', this)">🎯 Sơ đồ bàn</button>
+    <button class="tab" data-tab="history" onclick="switchTab('history', this)">📋 Lịch sử</button>
+  </nav>
+
+  <!-- TAB: VISION -->
+  <div class="tab-content active" id="tab-vision">
+
+    <!-- Camera / Upload zone -->
+    <div class="capture-zone" id="captureZone">
+      <div class="capture-preview" id="capturePreview">
+        <div class="capture-placeholder" id="placeholder">
+          <div class="placeholder-icon">📷</div>
+          <div class="placeholder-text">Chụp ảnh hoặc upload ảnh bàn chơi</div>
+          <div class="placeholder-sub">Hỗ trợ: JPG, PNG, WEBP</div>
+        </div>
+        <img id="previewImg" src="" alt="" style="display:none">
+        <video id="cameraStream" autoplay playsinline style="display:none"></video>
+        <canvas id="captureCanvas" style="display:none"></canvas>
+      </div>
+
+      <div class="capture-actions">
+        <button class="btn-capture" onclick="startCamera()">
+          <span>📷</span> Mở Camera
+        </button>
+        <button class="btn-upload" onclick="document.getElementById('fileInput').click()">
+          <span>📁</span> Upload ảnh
+        </button>
+        <input type="file" id="fileInput" accept="image/*" style="display:none" onchange="handleFileUpload(event)">
+        <button class="btn-snap" id="snapBtn" style="display:none" onclick="snapPhoto()">
+          <span>⚡</span> Chụp
+        </button>
+        <button class="btn-clear" onclick="clearImage()" id="clearBtn" style="display:none">
+          <span>✕</span> Xóa
+        </button>
+      </div>
+    </div>
+
+    <!-- Context inputs -->
+    <div class="context-panel">
+      <div class="context-title">Thông tin bổ sung</div>
+      <div class="context-grid">
+        <div class="context-field">
+          <label>Vị trí của bạn</label>
+          <select id="myPosVision">
+            <option value="">-- Chọn --</option>
+            <option value="UTG">UTG</option>
+            <option value="UTG+1">UTG+1</option>
+            <option value="MP">MP</option>
+            <option value="HJ">HJ (Hijack)</option>
+            <option value="CO">CO (Cutoff)</option>
+            <option value="BTN">BTN (Button)</option>
+            <option value="SB">SB</option>
+            <option value="BB">BB</option>
+          </select>
+        </div>
+        <div class="context-field">
+          <label>Stack (BB)</label>
+          <input type="number" id="stackVision" placeholder="100" value="100" min="1">
+        </div>
+        <div class="context-field">
+          <label>Số người còn lại</label>
+          <input type="number" id="activePlayers" placeholder="9" value="9" min="2" max="9">
+        </div>
+        <div class="context-field">
+          <label>Action trước bạn</label>
+          <select id="actionBefore">
+            <option value="none">Chưa có action</option>
+            <option value="limp">Có người limp</option>
+            <option value="raise">Có người raise</option>
+            <option value="3bet">Có người 3-bet</option>
+            <option value="allin">Có người all-in</option>
+          </select>
+        </div>
+      </div>
+      <div class="context-field" style="margin-top: 8px;">
+        <label>Ghi chú thêm (tùy chọn)</label>
+        <textarea id="extraNotes" placeholder="VD: villain hay bluff, raise sizing 3x, v.v..." rows="2"></textarea>
+      </div>
+    </div>
+
+    <!-- Analyze button -->
+    <button class="btn-analyze" onclick="analyzeImage()" id="analyzeBtn">
+      🧠 Phân tích Preflop
+    </button>
+
+    <!-- Result -->
+    <div class="result-panel" id="resultPanel" style="display:none">
+      <div class="result-header">
+        <div class="result-title">Kết quả phân tích</div>
+        <button class="btn-save-history" onclick="saveToHistory()">💾 Lưu</button>
+      </div>
+      <div class="result-cards" id="resultCards"></div>
+      <div class="result-body" id="resultBody"></div>
+    </div>
+
+  </div>
+
+  <!-- TAB: MANUAL -->
+  <div class="tab-content" id="tab-manual" style="display:none">
+    <div class="manual-section">
+      <div class="section-label">Bài trên tay</div>
+      <div class="card-selector">
+        <div class="card-slot" id="manualCard1" onclick="openPicker(1)">
+          <div class="card-face" id="manualCard1Face">?</div>
+        </div>
+        <div class="card-slot" id="manualCard2" onclick="openPicker(2)">
+          <div class="card-face" id="manualCard2Face">?</div>
+        </div>
+      </div>
+
+      <div class="picker-area" id="pickerArea" style="display:none">
+        <div class="picker-title" id="pickerTitle">Chọn bài #1</div>
+        <div class="picker-group">
+          <div class="picker-label">Rank:</div>
+          <div class="picker-ranks" id="pickerRanks"></div>
+        </div>
+        <div class="picker-group">
+          <div class="picker-label">Suit:</div>
+          <div class="picker-suits" id="pickerSuits"></div>
+        </div>
+        <div class="picker-confirm" id="pickerConfirm" style="display:none">
+          <div class="card-preview" id="cardPreview"></div>
+          <button class="btn-confirm" onclick="confirmPick()">✓ Xác nhận</button>
+          <button class="btn-cancel" onclick="closePicker()">✕</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="manual-section">
+      <div class="section-label">Tình huống</div>
+      <div class="context-grid">
+        <div class="context-field">
+          <label>Vị trí</label>
+          <select id="manualPos">
+            <option value="UTG">UTG</option>
+            <option value="UTG+1">UTG+1</option>
+            <option value="MP">MP</option>
+            <option value="HJ">HJ</option>
+            <option value="CO">CO</option>
+            <option value="BTN" selected>BTN</option>
+            <option value="SB">SB</option>
+            <option value="BB">BB</option>
+          </select>
+        </div>
+        <div class="context-field">
+          <label>Stack (BB)</label>
+          <input type="number" id="manualStack" value="100" min="1">
+        </div>
+        <div class="context-field">
+          <label>Số người</label>
+          <input type="number" id="manualPlayers" value="9" min="2" max="9">
+        </div>
+        <div class="context-field">
+          <label>Action trước</label>
+          <select id="manualAction">
+            <option value="none">Chưa có</option>
+            <option value="limp">Có limp</option>
+            <option value="raise">Có raise</option>
+            <option value="3bet">Có 3-bet</option>
+            <option value="allin">All-in</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-analyze" onclick="analyzeManual()">🧠 Phân tích</button>
+
+    <div class="result-panel" id="manualResultPanel" style="display:none">
+      <div class="result-header">
+        <div class="result-title">Kết quả phân tích</div>
+        <button class="btn-save-history" onclick="saveToHistoryManual()">💾 Lưu</button>
+      </div>
+      <div class="result-body" id="manualResultBody"></div>
+    </div>
+  </div>
+
+  <!-- TAB: TABLE -->
+  <div class="tab-content" id="tab-table" style="display:none">
+    <div class="table-config">
+      <div class="context-grid">
+        <div class="context-field">
+          <label>Số người</label>
+          <select id="tableNumPlayers" onchange="renderPokerTable()">
+            <option value="6">6 người</option>
+            <option value="7">7 người</option>
+            <option value="8">8 người</option>
+            <option value="9" selected>9 người</option>
+          </select>
+        </div>
+        <div class="context-field">
+          <label>Vị trí của tôi</label>
+          <select id="tableMyPos" onchange="renderPokerTable()">
+            <option value="0">Seat 1</option>
+            <option value="1">Seat 2</option>
+            <option value="2">Seat 3</option>
+            <option value="3">Seat 4</option>
+            <option value="4">Seat 5</option>
+            <option value="5">Seat 6</option>
+            <option value="6">Seat 7</option>
+            <option value="7">Seat 8</option>
+            <option value="8">Seat 9</option>
+          </select>
+        </div>
+        <div class="context-field">
+          <label>Dealer (BTN)</label>
+          <select id="tableDealer" onchange="renderPokerTable()">
+            <option value="0">Seat 1</option>
+            <option value="1">Seat 2</option>
+            <option value="2">Seat 3</option>
+            <option value="3">Seat 4</option>
+            <option value="4">Seat 5</option>
+            <option value="5">Seat 6</option>
+            <option value="6">Seat 7</option>
+            <option value="7">Seat 8</option>
+            <option value="8" selected>Seat 9</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <canvas id="tableCanvas" style="width:100%; border-radius: 12px;"></canvas>
+    <div class="pos-legend" id="posLegend"></div>
+    <div class="pos-advice" id="posAdvice"></div>
+  </div>
+
+  <!-- TAB: HISTORY -->
+  <div class="tab-content" id="tab-history" style="display:none">
+    <div class="history-header">
+      <div class="section-label">Lịch sử phân tích</div>
+      <button class="btn-clear-history" onclick="clearHistory()">🗑 Xóa tất cả</button>
+    </div>
+    <div id="historyList"></div>
+    <div id="historyEmpty" class="history-empty">Chưa có lịch sử nào được lưu.</div>
+  </div>
+
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
